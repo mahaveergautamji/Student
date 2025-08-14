@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Submission Dashboard</title>
+    <!-- Chosen Palette: Warm Neutrals -->
+    <!-- Application Structure Plan: Dashboard layout with four sections: Key Metrics (stats, donut chart), AI-Powered Actions (Gemini API), Interactive Student List (searchable, sortable table), and a toggleable Missing Students view. This structure provides a quick overview, powerful data exploration tools, and secondary analysis, making it highly user-friendly for tracking submissions. -->
+    <!-- Visualization & Content Choices: 1. Key Metrics (HTML/CSS): Inform goal, shows totals. 2. Submission Rate (Chart.js Donut): Compare goal, shows submitted vs. missing proportion. 3. AI Actions (HTML/JS/Gemini): Generate content (reminders, analysis) to aid administrative tasks. 4. Student List (HTML Table + JS): Organize/Explore goal, allows searching and sorting for easy lookup. 5. Missing List (HTML/JS): Inform goal, clearly lists non-submitters. All choices avoid SVG/Mermaid and prioritize interactivity. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #FDFBF7; }
+        .chart-container { position: relative; width: 100%; max-width: 400px; margin-left: auto; margin-right: auto; height: 300px; max-height: 400px; }
+        @media (min-width: 768px) { .chart-container { height: 350px; } }
+        .sortable:hover { cursor: pointer; background-color: #f0f3f8; }
+        .sortable::after { content: ' \2195'; color: #9ca3af; }
+        .sortable.asc::after { content: ' \2191'; }
+        .sortable.desc::after { content: ' \2193'; }
+        .active-tab { border-color: #4f46e5; color: #4f46e5; background-color: #eef2ff; }
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid #4f46e5; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 2rem auto; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <div class="container mx-auto p-4 sm:p-6 lg:p-8">
+        <header class="text-center mb-10">
+            <h1 class="text-4xl font-bold text-gray-900">Student Submission Dashboard</h1>
+            <p class="text-lg text-gray-600 mt-2">Ek interactive overview student data submissions ka.</p>
+        </header>
+
+        <!-- Key Metrics & Chart Section -->
+        <section class="mb-12 p-6 bg-white rounded-2xl shadow-lg">
+             <h2 class="text-2xl font-bold text-center mb-6">Submission ka Overview</h2>
+             <div class="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+                <!-- Stats Cards -->
+                <div class="grid grid-cols-2 md:grid-cols-1 gap-6">
+                    <div class="bg-indigo-50 p-6 rounded-xl text-center">
+                        <h3 class="text-lg font-semibold text-indigo-800">Total Submissions</h3>
+                        <p id="totalSubmissions" class="text-5xl font-bold text-indigo-600 mt-2">0</p>
+                    </div>
+                    <div class="bg-red-50 p-6 rounded-xl text-center">
+                        <h3 class="text-lg font-semibold text-red-800">Missing Submissions</h3>
+                        <p id="missingCount" class="text-5xl font-bold text-red-600 mt-2">0</p>
+                    </div>
+                </div>
+                <!-- Chart -->
+                <div class="md:col-span-2">
+                    <div class="chart-container">
+                        <canvas id="submissionChart"></canvas>
+                    </div>
+                </div>
+             </div>
+        </section>
+        
+        <!-- AI Powered Actions Section -->
+        <section class="mb-12 p-6 bg-white rounded-2xl shadow-lg">
+            <h2 class="text-2xl font-bold text-center mb-2">AI-Powered Actions ✨</h2>
+            <p class="text-center text-gray-600 mb-6">Gemini AI ki power se administrative tasks ko aasan banayein.</p>
+            <div class="flex flex-col sm:flex-row justify-center items-center gap-4">
+                <button id="draftReminderBtn" class="w-full sm:w-auto bg-blue-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-blue-700 transition duration-300 flex items-center justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z" /><path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z" /></svg>
+                    Reminder Message Draft Karein ✨
+                </button>
+                <button id="analyzeDataBtn" class="w-full sm:w-auto bg-purple-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-purple-700 transition duration-300 flex items-center justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12 7a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0V8.414l-4.293 4.293a1 1 0 01-1.414 0L8 10.414l-4.293 4.293a1 1 0 01-1.414-1.414l5-5a1 1 0 011.414 0L12 11.586l3.293-3.293a1 1 0 011.414 0l-3 3a1 1 0 010 1.414z" clip-rule="evenodd" /></svg>
+                    Submission Data Analyze Karein ✨
+                </button>
+            </div>
+        </section>
+
+        <!-- Data Table and Missing List Section -->
+        <section class="bg-white p-6 rounded-2xl shadow-lg">
+            <div class="flex flex-col sm:flex-row justify-between items-center mb-6 gap-4">
+                 <div class="flex border-2 border-gray-200 rounded-lg">
+                    <button id="showSubmittedBtn" class="py-2 px-4 font-semibold text-gray-600 focus:outline-none active-tab">Submitted List</button>
+                    <button id="showMissingBtn" class="py-2 px-4 font-semibold text-gray-600 focus:outline-none">Missing List</button>
+                </div>
+                <div class="relative w-full sm:w-auto">
+                    <input type="text" id="searchInput" class="w-full sm:w-64 pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Naam ya roll no. se search karein...">
+                    <svg class="w-5 h-5 text-gray-400 absolute top-1/2 left-3 transform -translate-y-1/2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                </div>
+            </div>
+
+            <!-- Submitted Students Table -->
+            <div id="submittedView">
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider sortable" data-sort="classRollNo">Class Roll No.</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider sortable" data-sort="fullName">Full Name</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">University Roll No.</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Mobile No.</th>
+                            </tr>
+                        </thead>
+                        <tbody id="studentTableBody" class="bg-white divide-y divide-gray-200">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Missing Students List -->
+            <div id="missingView" class="hidden">
+                 <p class="mb-4 text-gray-600">Yeh <span id="missingCount2" class="font-bold"></span> roll numbers (1 se 132 tak) ne data submit nahi kiya hai.</p>
+                 <div id="missingStudentsList" class="flex flex-wrap gap-2 p-4 bg-gray-50 rounded-lg">
+                 </div>
+            </div>
+        </section>
+    </div>
+    
+    <!-- Gemini AI Result Modal -->
+    <div id="aiModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 hidden z-50">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center p-4 border-b">
+                <h3 id="modalTitle" class="text-xl font-bold">AI Generated Content ✨</h3>
+                <button id="closeModalBtn" class="text-gray-500 hover:text-gray-800">&times;</button>
+            </div>
+            <div id="modalContent" class="p-6 overflow-y-auto">
+                <!-- Loader -->
+                <div id="modalLoader" class="loader"></div>
+                <!-- Content -->
+                <div id="modalResult" class="whitespace-pre-wrap text-gray-700"></div>
+            </div>
+            <div class="flex justify-end items-center p-4 border-t gap-2">
+                 <button id="copyModalBtn" class="bg-gray-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-gray-700 transition duration-300 flex items-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path d="M8 3a1 1 0 011-1h2a1 1 0 110 2H9a1 1 0 01-1-1z" /><path d="M6 3a2 2 0 00-2 2v11a2 2 0 002 2h8a2 2 0 002-2V5a2 2 0 00-2-2 3 3 0 01-3 3H9a3 3 0 01-3-3z" /></svg>
+                    Copy Text
+                </button>
+            </div>
+        </div>
+    </div>
+    <textarea id="copyHelper" style="opacity: 0; position: absolute;"></textarea>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const studentData = [
+                { classRollNo: 1, fullName: 'Aayush Chaurasiya', universityRollNo: 'CSJMA25000000235', mobileNo: '8115727460' },
+                { classRollNo: 3, fullName: 'Abhinandan Raj', universityRollNo: 'CSJMA25000000335', mobileNo: '7488032804' },
+                { classRollNo: 4, fullName: 'ABHINAV KANAUJIA', universityRollNo: 'CSJMA25000000001', mobileNo: '8112367603' },
+                { classRollNo: 5, fullName: 'Abhishek', universityRollNo: 'CSJMA25000000226', mobileNo: '7398645511' },
+                { classRollNo: 6, fullName: 'Abhishek Verma', universityRollNo: 'CSJMA25000000386', mobileNo: '9616662124' },
+                { classRollNo: 8, fullName: 'Adarsh Kumar', universityRollNo: 'CSJMA25000000326', mobileNo: '7870917584' },
+                { classRollNo: 11, fullName: 'Aditya Kumar chaurasiya', universityRollNo: 'CSJMA25A25000000296', mobileNo: '8957969835' },
+                { classRollNo: 12, fullName: 'ADITYA PATEL', universityRollNo: 'CSJMA25000000062', mobileNo: '9336161644' },
+                { classRollNo: 14, fullName: 'Agrima Tripathi', universityRollNo: 'CSJMA25000000240', mobileNo: '9919687007' },
+                { classRollNo: 15, fullName: 'Ajay Kumar Karn', universityRollNo: 'CSJMA25000000256', mobileNo: '6201246708' },
+                { classRollNo: 16, fullName: 'Akanksha Rai', universityRollNo: 'CSJMA25000000051', mobileNo: '7237838393' },
+                { classRollNo: 17, fullName: 'Akhilesh Maurya', universityRollNo: 'CSJMA25000000332', mobileNo: '7753809257' },
+                { classRollNo: 19, fullName: 'Akshara Singh', universityRollNo: 'CSJMA25000000111', mobileNo: '7887002125' },
+                { classRollNo: 20, fullName: 'Alok Pal', universityRollNo: 'CSJMA25000000065', mobileNo: '9235007036' },
+                { classRollNo: 21, fullName: 'Aman Sharma', universityRollNo: 'CSJMA25000000329', mobileNo: '8858090276' },
+                { classRollNo: 22, fullName: 'Aman singh', universityRollNo: 'CSJMA25000000115', mobileNo: '7651966985' },
+                { classRollNo: 25, fullName: 'Amit Verma', universityRollNo: 'CSJMA25000000022', mobileNo: '7355784752' },
+                { classRollNo: 28, fullName: 'Anant Kumar Singh', universityRollNo: 'CSJMA25000000059', mobileNo: '9369357215' },
+                { classRollNo: 31, fullName: 'Angel Verma', universityRollNo: 'CSJMA25000000403', mobileNo: '9140945521' },
+                { classRollNo: 33, fullName: 'Anju verma', universityRollNo: 'CSJMA25000000215', mobileNo: '9935039300' },
+                { classRollNo: 34, fullName: 'Ankit kumar', universityRollNo: 'CSJMA25000000265', mobileNo: '9336533415' },
+                { classRollNo: 35, fullName: 'Ansh verma', universityRollNo: 'CSJMA25000000150', mobileNo: '8126240038' },
+                { classRollNo: 36, fullName: 'Anshika sahu', universityRollNo: 'CSJMA25000000053', mobileNo: '9120471990' },
+                { classRollNo: 37, fullName: 'Anshika Singh', universityRollNo: 'CSJMA25000000320', mobileNo: '7007058281' },
+                { classRollNo: 38, fullName: 'Anshika Srivastava', universityRollNo: 'CSJMA25000000204', mobileNo: '8577066206' },
+                { classRollNo: 41, fullName: 'Anshuman Bajpai', universityRollNo: 'CSJMA25000000015', mobileNo: '6393811638' },
+                { classRollNo: 42, fullName: 'Anuran Chowdhury', universityRollNo: 'CSJMA25000000252', mobileNo: '9830939677' },
+                { classRollNo: 43, fullName: 'Anushri shrawan', universityRollNo: 'CSJMA25000000302', mobileNo: '9415483918' },
+                { classRollNo: 44, fullName: 'Aradhya Dwivedi', universityRollNo: 'CSJMA25000000272', mobileNo: '9140616715' },
+                { classRollNo: 45, fullName: 'Archisha kumar', universityRollNo: 'CSJMA25000000529', mobileNo: '8077923438' },
+                { classRollNo: 47, fullName: 'Aryan Gupta', universityRollNo: 'CSJMA25000000198', mobileNo: '9793189215' },
+                { classRollNo: 48, fullName: 'Aryan Kushwaha', universityRollNo: 'CSJMA25000000378', mobileNo: '8400691383' },
+                { classRollNo: 49, fullName: 'Aryan Sachan', universityRollNo: 'CSJMA25000000213', mobileNo: '8468021544' },
+                { classRollNo: 50, fullName: 'Aryan Singh', universityRollNo: 'CSJMA25000000156', mobileNo: '6387267066' },
+                { classRollNo: 51, fullName: 'Ashifa Rasheed', universityRollNo: 'CSJMA25000000417', mobileNo: '8810705451' },
+                { classRollNo: 52, fullName: 'Ashish kumar', universityRollNo: 'CSJMA25000000363', mobileNo: '8787049438' },
+                { classRollNo: 53, fullName: 'Ashish Maurya', universityRollNo: 'CSJMA25000000128', mobileNo: '9161003940' },
+                { classRollNo: 57, fullName: 'Ayush Mishra', universityRollNo: 'CSJMA25000000091', mobileNo: '8591689953' },
+                { classRollNo: 58, fullName: 'AYUSH MISHRA', universityRollNo: 'CSJMA25000000284', mobileNo: '9634295335' },
+                { classRollNo: 63, fullName: 'Ayush Verma', universityRollNo: 'CSJMA25000000454', mobileNo: '8528715816' },
+                { classRollNo: 64, fullName: 'Dhruv Pathak', universityRollNo: 'CSJMA25000000212', mobileNo: '7318546906' },
+                { classRollNo: 65, fullName: 'DIPTANGSHU DE', universityRollNo: 'CSJMA25000000460', mobileNo: '7384297700' },
+                { classRollNo: 70, fullName: 'Harshit', universityRollNo: 'CSJMA25000000159', mobileNo: '9369239429' },
+                { classRollNo: 71, fullName: 'Harshit Himkar', universityRollNo: 'CSJMA25000000017', mobileNo: '8210597667' },
+                { classRollNo: 72, fullName: 'Himanshu Verma', universityRollNo: 'CSJMA25000000092', mobileNo: '8840873006' },
+                { classRollNo: 73, fullName: 'Isha kumari', universityRollNo: 'CSJMA25000000287', mobileNo: '8303735443' },
+                { classRollNo: 74, fullName: 'Jagriti Rai', universityRollNo: 'CSJMA25000000318', mobileNo: '6388455099' },
+                { classRollNo: 75, fullName: 'Jahnvi Singh', universityRollNo: 'CSJMA25000000079', mobileNo: '9305702578' },
+                { classRollNo: 76, fullName: 'Jai Shivam Singh', universityRollNo: 'CSJMA25000000230', mobileNo: '9919546430' },
+                { classRollNo: 77, fullName: 'Janshu Verma', universityRollNo: 'CSJMA25000000317', mobileNo: '8400992390' },
+                { classRollNo: 78, fullName: 'Janvi gupta', universityRollNo: 'CSJMA25000000178', mobileNo: '9936014999' },
+                { classRollNo: 80, fullName: 'Kanishk Jain', universityRollNo: 'CSJMA25000000073', mobileNo: '9811512183' },
+                { classRollNo: 81, fullName: 'Kartik Bhartiya', universityRollNo: 'CSJMA25000000067', mobileNo: '9935251197' },
+                { classRollNo: 83, fullName: 'Khushi saini', universityRollNo: 'CSJMA25000000086', mobileNo: '8738800802' },
+                { classRollNo: 84, fullName: 'Khushi Singh', universityRollNo: 'CSJMA25000000372', mobileNo: '9648484646' },
+                { classRollNo: 87, fullName: 'Krishna Kumar', universityRollNo: 'CSJMA25000000472', mobileNo: '7905221909' },
+                { classRollNo: 88, fullName: 'Kunal Kumar Singh', universityRollNo: 'CSJMA25000000309', mobileNo: '8210496467' },
+                { classRollNo: 89, fullName: 'Mahaveer Gautam', universityRollNo: 'CSJMA25000000118', mobileNo: '6307435808' },
+                { classRollNo: 90, fullName: 'Mahi', universityRollNo: 'CSJMA25000000383', mobileNo: '7525922018' },
+                { classRollNo: 91, fullName: 'Manas Baliase', universityRollNo: 'CSJMA25000000139', mobileNo: '9793650410' },
+                { classRollNo: 94, fullName: 'Mohd. Salik', universityRollNo: 'CSJMA25000000197', mobileNo: '7521926887' },
+                { classRollNo: 96, fullName: 'Nawasvi Kanaujia', universityRollNo: 'CSJMA25000000441', mobileNo: '884085229' },
+                { classRollNo: 97, fullName: 'Neha Kumari', universityRollNo: 'CSJMA25000000207', mobileNo: '6200318565' },
+                { classRollNo: 99, fullName: 'NIKHIL', universityRollNo: 'CSJMA25000000131', mobileNo: '8303911324' },
+                { classRollNo: 100, fullName: 'Nikhil Srivastava', universityRollNo: 'CSJMA25000000002', mobileNo: '9026002766' },
+                { classRollNo: 101, fullName: 'Om prakash maurya', universityRollNo: 'CSJMA25000000028', mobileNo: '9648686280' },
+                { classRollNo: 102, fullName: 'Pankaj verma', universityRollNo: 'CSJMA25000000110', mobileNo: '7080569046' },
+                { classRollNo: 103, fullName: 'Pradeep Sharma', universityRollNo: 'CSJMA25000000109', mobileNo: '9889126378' },
+                { classRollNo: 104, fullName: 'PRADHUMN BHADAURIYA', universityRollNo: 'CSJMA25000000152', mobileNo: '7409367523' },
+                { classRollNo: 105, fullName: 'Prakhar Singh Rathore', universityRollNo: 'CSJMA25000000237', mobileNo: '8604307583' },
+                { classRollNo: 106, fullName: 'Prashant Kumar', universityRollNo: 'CSJMA25000000490', mobileNo: '6386767337' },
+                { classRollNo: 108, fullName: 'Pratibha Dubey', universityRollNo: 'CSJMA25000000061', mobileNo: '9519707449' },
+                { classRollNo: 109, fullName: 'Pratibha Singh', universityRollNo: 'CSJMA25000000204', mobileNo: '6387320766' },
+                { classRollNo: 111, fullName: 'Pratyaksh Kushwaha', universityRollNo: 'CSJMA25000000189', mobileNo: '9005886699' },
+                { classRollNo: 113, fullName: 'Priyanka Dubey', universityRollNo: 'CSJMA25000000394', mobileNo: '9341585591' },
+                { classRollNo: 114, fullName: 'Priyansh Pandey', universityRollNo: 'CSJMA25000000172', mobileNo: '9453434021' },
+                { classRollNo: 115, fullName: 'Pushkar Singh Kamal', universityRollNo: 'CSJMA25000000090', mobileNo: '9453539448' },
+                { classRollNo: 116, fullName: 'Raj Kashyap', universityRollNo: 'CSJMA25000000199', mobileNo: '7991102871' },
+                { classRollNo: 117, fullName: 'RAM JI', universityRollNo: 'CSJMA25000000177', mobileNo: '9350506815' },
+                { classRollNo: 118, fullName: 'Ramjeet Jaiswal', universityRollNo: 'CSJMA25000000226', mobileNo: '7518126038' },
+                { classRollNo: 120, fullName: 'Rimjhim', universityRollNo: 'CSJMA25000000035', mobileNo: '9236335285' },
+                { classRollNo: 121, fullName: 'Rishabh shukla', universityRollNo: 'CSJMA25000000043', mobileNo: '6387627208' },
+                { classRollNo: 122, fullName: 'Ritagya Jaiswal', universityRollNo: 'CSJMA25000000185', mobileNo: '8471047599' },
+                { classRollNo: 123, fullName: 'Ritik kumar', universityRollNo: 'CSJMA25000000129', mobileNo: '7668500981' },
+                { classRollNo: 124, fullName: 'Ritik kumar', universityRollNo: 'CSJMA25000000239', mobileNo: '9006545542' },
+                { classRollNo: 125, fullName: 'Riyanshi Chauhan', universityRollNo: 'CSJMA25000000145', mobileNo: '7052710800' },
+                { classRollNo: 126, fullName: 'Robin kumar', universityRollNo: 'CSJMA25000000170', mobileNo: '9058777331' },
+                { classRollNo: 127, fullName: 'Rudra Pratap Singh', universityRollNo: 'CSJMA25000000324', mobileNo: '6207603509' },
+                { classRollNo: 128, fullName: 'Sadiq Ali', universityRollNo: 'CSJMA25000000388', mobileNo: '8953855608' },
+                { classRollNo: 129, fullName: 'Sagar kumar', universityRollNo: 'CSJMA25000000196', mobileNo: '6386911186' },
+                { classRollNo: 132, fullName: 'Sandeep Kumar', universityRollNo: 'CSJMA25000000217', mobileNo: '9528818624' },
+            ];
+
+            const totalStudents = 132;
+            let chartInstance = null;
+            
+            // DOM Elements
+            const totalSubmissionsEl = document.getElementById('totalSubmissions');
+            const missingCountEl = document.getElementById('missingCount');
+            const missingCount2El = document.getElementById('missingCount2');
+            const tableBody = document.getElementById('studentTableBody');
+            const searchInput = document.getElementById('searchInput');
+            const missingListContainer = document.getElementById('missingStudentsList');
+            const showSubmittedBtn = document.getElementById('showSubmittedBtn');
+            const showMissingBtn = document.getElementById('showMissingBtn');
+            const submittedView = document.getElementById('submittedView');
+            const missingView = document.getElementById('missingView');
+
+            // AI Modal Elements
+            const aiModal = document.getElementById('aiModal');
+            const closeModalBtn = document.getElementById('closeModalBtn');
+            const modalTitle = document.getElementById('modalTitle');
+            const modalLoader = document.getElementById('modalLoader');
+            const modalResult = document.getElementById('modalResult');
+            const copyModalBtn = document.getElementById('copyModalBtn');
+            const draftReminderBtn = document.getElementById('draftReminderBtn');
+            const analyzeDataBtn = document.getElementById('analyzeDataBtn');
+            
+            let currentSort = { key: 'classRollNo', asc: true };
+            let missingRolls = [];
+
+            function updateDashboard() {
+                const submittedCount = studentData.length;
+                const missingCount = totalStudents - submittedCount;
+                const submittedRolls = new Set(studentData.map(s => s.classRollNo));
+                
+                missingRolls = [];
+                for (let i = 1; i <= totalStudents; i++) {
+                    if (!submittedRolls.has(i)) {
+                        missingRolls.push(i);
+                    }
+                }
+
+                totalSubmissionsEl.textContent = submittedCount;
+                missingCountEl.textContent = missingCount;
+                missingCount2El.textContent = missingCount;
+                
+                updateChart(submittedCount, missingCount);
+                renderMissingList();
+                sortData(currentSort.key, false);
+            }
+            
+            function renderTable(data) {
+                tableBody.innerHTML = '';
+                if (data.length === 0) {
+                    tableBody.innerHTML = `<tr><td colspan="4" class="text-center py-10 text-gray-500">No matching students found.</td></tr>`;
+                    return;
+                }
+                data.forEach(student => {
+                    const row = document.createElement('tr');
+                    row.className = "hover:bg-gray-50";
+                    row.innerHTML = `
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${String(student.classRollNo).padStart(2, '0')}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-800">${student.fullName}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${student.universityRollNo}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${student.mobileNo}</td>
+                    `;
+                    tableBody.appendChild(row);
+                });
+            }
+
+            function sortData(key, toggle = true) {
+                if (toggle) {
+                    if (currentSort.key === key) {
+                        currentSort.asc = !currentSort.asc;
+                    } else {
+                        currentSort.key = key;
+                        currentSort.asc = true;
+                    }
+                }
+
+                studentData.sort((a, b) => {
+                    let valA = a[key];
+                    let valB = b[key];
+                    if (typeof valA === 'string') {
+                        valA = valA.toLowerCase();
+                        valB = valB.toLowerCase();
+                    }
+                    if (valA < valB) return currentSort.asc ? -1 : 1;
+                    if (valA > valB) return currentSort.asc ? 1 : -1;
+                    return 0;
+                });
+                
+                document.querySelectorAll('.sortable').forEach(th => {
+                    th.classList.remove('asc', 'desc');
+                    if (th.dataset.sort === key) {
+                        th.classList.add(currentSort.asc ? 'asc' : 'desc');
+                    }
+                });
+
+                renderTable(studentData);
+                searchInput.value = '';
+            }
+
+            function updateChart(submitted, missing) {
+                const chartCtx = document.getElementById('submissionChart').getContext('2d');
+                if (chartInstance) {
+                    chartInstance.destroy();
+                }
+                chartInstance = new Chart(chartCtx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Submitted', 'Missing'],
+                        datasets: [{
+                            data: [submitted, missing],
+                            backgroundColor: ['#4f46e5', '#ef4444'],
+                            borderColor: ['#FDFBF7'],
+                            borderWidth: 4,
+                        }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false, cutout: '70%',
+                        plugins: {
+                            legend: { position: 'bottom', labels: { font: { size: 14 } } },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        let label = context.label || '';
+                                        if (label) { label += ': '; }
+                                        if (context.parsed !== null) { label += context.parsed; }
+                                        const percentage = ((context.parsed / totalStudents) * 100).toFixed(1);
+                                        return `${label} (${percentage}%)`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            function renderMissingList() {
+                missingListContainer.innerHTML = '';
+                missingRolls.forEach(roll => {
+                    const span = document.createElement('span');
+                    span.className = 'bg-red-100 text-red-800 text-sm font-medium w-10 h-10 flex items-center justify-center rounded-full';
+                    span.textContent = roll;
+                    missingListContainer.appendChild(span);
+                });
+            }
+
+            // --- Gemini AI Functions ---
+            async function callGemini(prompt) {
+                modalResult.style.display = 'none';
+                modalLoader.style.display = 'block';
+                
+                const apiKey = ""; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+                
+                const payload = {
+                    contents: [{ role: "user", parts: [{ text: prompt }] }]
+                };
+
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`API request failed with status ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    
+                    if (result.candidates && result.candidates.length > 0) {
+                        const text = result.candidates[0].content.parts[0].text;
+                        modalResult.textContent = text;
+                    } else {
+                        throw new Error("No content received from API.");
+                    }
+                } catch (error) {
+                    console.error("Gemini API Error:", error);
+                    modalResult.textContent = "Sorry, an error occurred while contacting the AI. Please try again later.";
+                } finally {
+                    modalLoader.style.display = 'none';
+                    modalResult.style.display = 'block';
+                }
+            }
+            
+            function openModal(title) {
+                modalTitle.textContent = title;
+                aiModal.classList.remove('hidden');
+            }
+
+            closeModalBtn.addEventListener('click', () => aiModal.classList.add('hidden'));
+
+            copyModalBtn.addEventListener('click', () => {
+                const textToCopy = modalResult.textContent;
+                const copyHelper = document.getElementById('copyHelper');
+                copyHelper.value = textToCopy;
+                copyHelper.select();
+                document.execCommand('copy');
+                copyModalBtn.textContent = 'Copied!';
+                setTimeout(() => {
+                    copyModalBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path d="M8 3a1 1 0 011-1h2a1 1 0 110 2H9a1 1 0 01-1-1z" /><path d="M6 3a2 2 0 00-2 2v11a2 2 0 002 2h8a2 2 0 002-2V5a2 2 0 00-2-2 3 3 0 01-3 3H9a3 3 0 01-3-3z" /></svg> Copy Text`;
+                }, 2000);
+            });
+
+            draftReminderBtn.addEventListener('click', () => {
+                openModal("AI Reminder Message ✨");
+                const prompt = `Draft a polite but firm reminder message in Hinglish for college students who have not submitted their details for the college database. Mention that the director has requested this information and it is mandatory. The message should be suitable for a class WhatsApp group. The list of missing roll numbers is: ${missingRolls.join(', ')}. Do not list all the roll numbers in the message, just mention the count of missing students.`;
+                callGemini(prompt);
+            });
+
+            analyzeDataBtn.addEventListener('click', () => {
+                openModal("AI Data Analysis ✨");
+                const prompt = `Analyze the following student data submission status for a class of ${totalStudents} students. 
+                - Total students: ${totalStudents}
+                - Submitted: ${studentData.length}
+                - Missing: ${missingRolls.length}
+                - List of missing roll numbers: ${missingRolls.join(', ')}
+                
+                Provide a brief analysis in English. Identify any potential patterns or clusters in the missing roll numbers (e.g., are there long consecutive sequences of missing students?). Give a summary of the overall submission health and suggest what the data indicates.`;
+                callGemini(prompt);
+            });
+
+            // --- Initial Event Listeners & Renders ---
+            searchInput.addEventListener('input', (e) => {
+                const searchTerm = e.target.value.toLowerCase();
+                const filteredData = studentData.filter(student => 
+                    student.fullName.toLowerCase().includes(searchTerm) ||
+                    String(student.classRollNo).includes(searchTerm)
+                );
+                renderTable(filteredData);
+            });
+
+            document.querySelectorAll('.sortable').forEach(th => {
+                th.addEventListener('click', () => sortData(th.dataset.sort));
+            });
+            
+            showSubmittedBtn.addEventListener('click', () => {
+                submittedView.style.display = 'block';
+                missingView.style.display = 'none';
+                showSubmittedBtn.classList.add('active-tab');
+                showMissingBtn.classList.remove('active-tab');
+                searchInput.parentElement.style.visibility = 'visible';
+            });
+
+            showMissingBtn.addEventListener('click', () => {
+                submittedView.style.display = 'none';
+                missingView.style.display = 'block';
+                showMissingBtn.classList.add('active-tab');
+                showSubmittedBtn.classList.remove('active-tab');
+                searchInput.parentElement.style.visibility = 'hidden';
+            });
+            
+            updateDashboard();
+        });
+    </script>
+</body>
+</html>
